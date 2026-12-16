@@ -2,12 +2,11 @@
 // lies before the timeline's 00:00 and exposed to plugins as `ctx.tracks.clip` (trim). JoinFS replays gear, flaps,
 // lights and strings from variable frames that are only written when something changes, so a plain cut would start
 // the replay with every system in its default state. The last value of every variable seen before the new start is
-// therefore written again as one seed frame per kind at the new start.
+// therefore written again as one seed frame per kind at the new start - as is the last change of aircraft/callsign.
 
-const INTEGER_VARIABLES = 11;
-const FLOAT_VARIABLES = 12;
-const STRING8_VARIABLES = 13;
-const POSITION = 1;
+import { FRAME_TYPE } from './frame-types.js';
+
+const { INTEGER_VARIABLES, FLOAT_VARIABLES, STRING8_VARIABLES } = FRAME_TYPE;
 
 /** Reads a .NET length-prefixed string at `pos`; returns the end offset. */
 function skipNetString(u8, pos) {
@@ -68,10 +67,12 @@ export function clipTrack(track, startS, endS) {
   const n = f.times.length;
   const last = { [INTEGER_VARIABLES]: new Map(), [FLOAT_VARIABLES]: new Map(), [STRING8_VARIABLES]: new Map() };
   const keep = [];
+  let identity = null;
   for (let i = 0; i < n; i++) {
     const t = f.times[i];
     if (t < startS) {
       const type = f.types[i];
+      if (type === FRAME_TYPE.IDENTITY) identity = f.opaquePayload[i];
       if (last[type] && f.opaquePayload[i]) {
         for (const e of parseVariableFrame(type, f.opaquePayload[i])) last[type].set(e.id, e.value);
       }
@@ -79,9 +80,10 @@ export function clipTrack(track, startS, endS) {
       keep.push(i);
     }
   }
-  if (!keep.some((i) => f.types[i] === POSITION || f.types[i] === 0)) return null;
+  if (!keep.some((i) => f.types[i] === FRAME_TYPE.AIRCRAFT_POSITION || f.types[i] === FRAME_TYPE.OBJECT_POSITION)) return null;
 
   const seeds = [];
+  if (identity) seeds.push({ type: FRAME_TYPE.IDENTITY, payload: identity });
   for (const type of [INTEGER_VARIABLES, FLOAT_VARIABLES, STRING8_VARIABLES]) {
     const map = last[type];
     if (!map.size) continue;

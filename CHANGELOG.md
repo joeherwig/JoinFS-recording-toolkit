@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **KML export** for Google Earth and Google My Maps (toolbar button *Export KML*). The Google Earth Pro file has time
+  stamps and ground speed, so the flight can be replayed; the file for Google Earth in the browser and My Maps holds
+  simplified lines below the 5 MB import limit. Time shifts and trimming apply as when saving. English and German.
+- **JoinFS 26.8 recordings (`.jfs2`).** The toolkit opens them and now **saves only `.jfs2`**; JoinFS before 26.8 cannot
+  open the saved files. Old `.jfs` files can still be opened. The FS2024 / other build selector is gone (`.jfs2` has one
+  layout). Boats and vehicles, changes of aircraft during a track and the recording's start time are now kept, and
+  files cut off by a crash open as far as they were written. GPX and IGC import produce `.jfs2` through the updated
+  converter components.
+
 - **Event editor** (plugin `event-editor`): the track menu gets *Edit gear, flaps and light events*. Every signal has its own lane in the
   track row (rows grow taller while the editor is open); markers are selected and dragged with mouse, touch or pen, and a responsive
   panel lists the events and offers add at playhead, delete, nudge, time entry and undo. A channel never gets a no-op event: only

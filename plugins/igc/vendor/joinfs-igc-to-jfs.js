@@ -1,5 +1,5 @@
 /*!
- * joinfs-igc-to-jfs - converts IGC flight logs (gliders) into JoinFS recordings (.jfs) in the browser.
+ * joinfs-igc-to-jfs - converts IGC flight logs (gliders) into JoinFS recordings (.jfs2, JoinFS 26.8+) in the browser.
  *
  * Two parts in one file, like the GPX converter next to it:
  *   JoinfsIgc.parse(text)         pure IGC parser  -> { points, meta, warnings }
@@ -15,10 +15,8 @@
  *   converter-src   URL of joinfs-gpx-to-jfs.js if <joinfs-gpx-to-jfs> is not defined yet
  *                   (default: joinfs-gpx-to-jfs.js next to this script)
  *   locale-base     folder of the locale files (default: the folder of this script)
- *   build, hz, typerole, systems, elevation-scale, altitude-offset, smooth-pos, ground-clearance, controls,
- *   no-url-params, auto-convert        forwarded to <joinfs-gpx-to-jfs>. `build="fs2024"` presets the target format and
- *                                      hides that question (what an embedding application wants); without it the
- *                                      GPX converter asks, as it does standalone.
+ *   hz, typerole, systems, elevation-scale, altitude-offset, smooth-pos, ground-clearance, controls,
+ *   no-url-params, auto-convert        forwarded to <joinfs-gpx-to-jfs>
  * Public API  loadFile(file) -> Promise      (used by the picker, by drop and by embedding applications)
  * Events      'converted' (detail { info, blob, filename }, info.igc = flight meta), 'igc-error' (detail { code, message })
  *
@@ -219,7 +217,7 @@
     });
   }
 
-  const FORWARDED = ['build', 'hz', 'typerole', 'systems', 'elevation-scale', 'altitude-offset', 'smooth-pos', 'ground-clearance', 'controls', 'no-url-params', 'auto-convert'];
+  const FORWARDED = ['hz', 'typerole', 'systems', 'elevation-scale', 'altitude-offset', 'smooth-pos', 'ground-clearance', 'controls', 'no-url-params', 'auto-convert'];
   const CSS = `
     :host { display: block; max-width: 34rem; font: 16px/1.5 system-ui, sans-serif; color: inherit; }
     * { box-sizing: border-box; }
@@ -398,8 +396,8 @@
 
     /**
      * The GPX converter reads its form defaults from the preferences stored under its `storage-key`. Seeding a private
-     * key per file prefills exactly the wanted fields while a preset `build` stays hidden. Without usable storage the
-     * values are passed as attributes plus `editable` (the form then shows every field, including the build).
+     * key per file prefills exactly the wanted fields without hiding them. Without usable storage the values are passed
+     * as attributes plus `editable` (so the preset fields stay visible).
      */
     _seedPrefs(inner, prefill) {
       this._dropPrefs();

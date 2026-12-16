@@ -3,8 +3,7 @@
 Opens **IGC glider flight logs** (`.igc`). Drop or pick one like any other file: the converter dialog opens with the
 flight summarised and callsign, model and nickname taken from the IGC header (competition id or glider id, glider type,
 pilot), ICAO type `GLID` (editable), category glider. **Convert** turns it into a normal track you can move, trim and
-save with the others. The target-format question (FS2024 or other) is not asked here; the toolkit's build selector decides
-when saving.
+save with the others.
 
 - The conversion is done by the vendored web component [`joinfs-igc-to-jfs`](https://github.com/joeherwig/joinfs-igc-to-jfs-webcomponent)
   (`vendor/`, copied verbatim, with its German locale file), which wraps the GPX converter of the toolkit.

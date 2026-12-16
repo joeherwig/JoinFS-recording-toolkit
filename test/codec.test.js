@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { encodeJfsFile, decodeJfsFile, TARGET_VERSION, LAYOUT } from '../src/jfs-codec.js';
+import { decodeJfsFile, LAYOUT } from '../src/jfs-codec.js';
+import { encodeJfsFile, TARGET_VERSION } from './helpers/legacy-jfs.js';
 import { buildSyntheticTrack } from './helpers/jfs-samples.js';
 
 function closeTo(a, b, eps, msg) {

@@ -2,54 +2,58 @@
 
 ## Save
 
-**Save** (or **Ctrl+S**) writes **one `.jfs` file containing all tracks of the project**, using the order:
+**Save** (or **Ctrl+S**) writes **one `.jfs2` file containing all tracks of the project** (the recording format of JoinFS 26.8 and later), using the order:
 
 1. every track's frame times plus its timeline offset,
 2. what lies before 00:00 is cut (see [Editing Tracks](Editing-Tracks#the-0000-rule)),
 3. plugin transforms, for example trim,
 4. the earliest remaining frame is moved to time 0, so a trimmed file does not start with silence,
-5. the file is encoded in the format JoinFS reads.
+5. the file is encoded as `.jfs2`.
 
 Your browser's save dialog asks for the place and name where it supports it, otherwise the file lands in the
-downloads folder as `project.jfs`.
+downloads folder as `project.jfs2`.
 
-A warning is shown when saving loses something (for example the static CG height of an older file, below).
+## KML export (Google Earth, My Maps)
 
-## Build variant
+**Export KML** writes the tracks as they would be saved (time shifts and trimming apply). Choose where you want to look
+at them:
 
-The selector next to the undo buttons chooses the tail of each aircraft record:
-
-| Option | Writes | Use for |
+| Choice | File | Contains |
 |---|---|---|
-| **FS2024 (with livery)** | livery, ICAO type, ICAO airline | JoinFS builds for Microsoft Flight Simulator 2024 |
-| **Other builds** | ICAO type, ICAO airline | FSX, P3D, MSFS 2020, X-Plane builds |
+| **Google Earth Pro (desktop app)** | `project.kml` | a timed track per aircraft (about one point per second) with ground speed; replay with the time slider, and use *Show Elevation Profile* for altitude and speed |
+| **Google Earth in the browser, My Maps** | `project-web.kml` | a simplified line per aircraft without times, a marker for one that never moved; made to stay below the 5 MB import limit |
 
-The choice is remembered. Livery is only kept in the FS2024 variant.
+Each track carries its callsign, colour, aircraft, **pilot nickname**, duration and highest altitude. Keep the names in
+mind before sharing the file or the map.
 
-## What a `.jfs` file looks like
+- Altitudes are those of the simulator, above sea level. Google's terrain differs a little, so an aircraft close to the
+  ground can appear slightly above or below it. A track that is on the ground throughout is placed on the terrain.
+- Times come from the recording's start time. Old `.jfs` files have none: alone they are dated at the moment of the
+  export, together with a `.jfs2` file they are placed relative to that one, as on the timeline.
+- **Replay needs Google Earth Pro.** Google Earth in the browser (earth.google.com) does not play timed tracks.
+- KML cannot be imported, so keep the `.jfs2` file as well.
 
-Legacy `.jfs` files all say *version 21008* but come in **two layouts**, and nothing in the file tells which:
+## What can be opened
 
-| Layout | Written by | Position frame |
-|---|---|---|
-| **current** | current JoinFS, this toolkit, the GPX converter | 96 bytes |
-| **legacy-staticcg** | 26.6-beta JoinFS builds, older exports of the tools | 100 bytes (adds a static CG height) |
+| File | From | Opened | Saved as |
+|---|---|---|---|
+| `.jfs2` | JoinFS 26.8 and later | yes | `.jfs2` |
+| `.jfs` | JoinFS before 26.8 | yes | `.jfs2` (the old format is no longer written) |
 
-The toolkit **probes**: it tries each layout, and the first one that reads the whole file cleanly wins. Files that fit
-none are refused with a message listing what was tried. Saving always writes the **current** layout; the static CG
-height is not stored by current JoinFS, so older files lose that one value (a notice tells you). This does not shift
-altitudes.
+A saved file keeps position, attitude, velocity, angular velocity, acceleration, control positions, state flags, ground
+height, gear/flaps/light and other variables, sim events, changes of aircraft during a track, boats and vehicles, the
+pilot names, the recording's start time and the file's own notes. Record types a newer JoinFS may add are skipped with
+a warning and are not written back.
 
-Everything else in a recording is kept: position, attitude, velocity, angular velocity, acceleration, control
-positions, state flags, and the gear/flaps/light and other variable frames. Not kept: non-aircraft objects
-(scenery) are not preserved.
+A `.jfs2` file that was cut off (for example by a crash during recording) opens as far as it was written, with a
+warning. Saving it gives a complete file.
 
-Details and the reasoning are in `docs/format-notes.md` in the repository.
+Details are in `docs/format-notes.md` in the repository.
 
 ## GPX import
 
 A `.gpx` file needs timestamps (a replay needs time). The converter dialog lets you choose the aircraft (ICAO type,
-callsign, livery, FS2024 or other) and the conversion options, and derives attitude, speed, ground contact and gear,
+callsign, livery) and the conversion options, and derives attitude, speed, ground contact and gear,
 flaps and lights from the track. Its result becomes a normal track you can move, trim and save with the others.
 
 The converter is the separate
@@ -70,12 +74,11 @@ flight summary on top (pilot, glider, date, fixes, duration) and the form **pref
 | Category | glider |
 
 The conversion is done by the same GPX converter, so ground contact, attitude, gear, flaps and lights are derived the same
-way; altitude is the GNSS altitude (pressure altitude for 2D fixes). In the toolkit **neither dialog asks for the target
-format** (FS2024 or other): the build selector in the toolbar decides when saving. The component behind it is
+way; altitude is the GNSS altitude (pressure altitude for 2D fixes). The component behind it is
 [joinfs-igc-to-jfs-webcomponent](https://github.com/joeherwig/joinfs-igc-to-jfs-webcomponent), which also works on its own
 and where the file details are documented.
 
 ## Formats are modules
 
 Import and export formats register themselves in a registry (`src/formats/`); the app never reads bytes itself. Adding
-a format (for example a future JFS2) means adding a module. See [Plugin Concept](Plugin-Concept).
+a format means adding a module. See [Plugin Concept](Plugin-Concept).

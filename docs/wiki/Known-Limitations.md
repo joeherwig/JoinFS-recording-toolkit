@@ -4,18 +4,17 @@ What the toolkit does not do (yet), so nothing comes as a surprise.
 
 ## Saving
 
-- **Non-aircraft objects (scenery) are not preserved.** They are not shown or edited and are not written back.
-- **Livery is only kept with the FS2024 build variant.** The "other builds" tail has no livery field.
-- **The static CG height is not stored.** Current JoinFS neither writes nor reads it, so older files lose that one
-  value when saved (a notice tells you). Altitudes are not affected. See [Saving and Formats](Saving-and-Formats).
+- **Only `.jfs2` is written.** JoinFS before 26.8 cannot open the saved file.
+- **Unknown record types are dropped.** If a newer JoinFS adds some, the toolkit warns when opening and does not write
+  them back.
 - **Pins are not saved.** Pin and the draft of a trim are working aids of the open page; an applied trim is carried
-  out when you save. There is no project file: re-opening the saved `.jfs` is how you continue.
+  out when you save. There is no project file: re-opening the saved `.jfs2` is how you continue.
 
 ## Reading
 
-- **The file layout is detected, not declared.** Older and current `.jfs` files share one version number, so the
-  reader tries each layout and keeps the first that parses the whole file cleanly. A file that fits none is refused
-  with a message listing what was tried; if something looks obviously wrong after loading, check the source file.
+- **Old `.jfs` files: the layout is detected, not declared.** The reader tries each layout and keeps the first that
+  parses the whole file cleanly. A file that fits none is refused with a message listing what was tried; if something
+  looks obviously wrong after loading, check the source file. Their non-aircraft objects are not read.
 
 ## Showing and editing
 

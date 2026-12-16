@@ -1,11 +1,11 @@
 /*
  * VENDORED, UNMODIFIED, from joinfs-gpx-to-jfs-webcomponent/src/joinfs-gpx-to-jfs.js.
- * JoinFS-recording-toolkit embeds this component directly (see src/components/jfs-gpx-modal.js) for GPX
+ * JoinFS-recording-toolkit embeds this component directly (see src/components/jfs-converter-modal.js) for GPX
  * import rather than reimplementing its conversion logic (ground-clamping, derived attitude,
  * derived gear/flaps/lights) - see PLAN.md Step 6b and docs/format-notes.md. Re-sync by replacing
  * this file with the upstream one verbatim if it's updated; do not hand-edit it here.
  *
- * joinfs-gpx-to-jfs.js - convert GPX tracklogs to JoinFS recordings (.jfs) entirely in the browser.
+ * joinfs-gpx-to-jfs.js - convert GPX tracklogs to JoinFS recordings (.jfs2, JoinFS 26.8+) entirely in the browser.
  *
  * SPDX-License-Identifier: CC-BY-NC-SA-4.0
  * Copyright (c) 2026 the joinfs-gpx2jfs-converter-webcomponent authors. See LICENSE and NOTICE.md.
@@ -13,7 +13,7 @@
  * No dependencies, classic script (also works from file://). Exposes:
  *   window.Gpx2Jfs = { convert, convertAsync, parseGpx, TYPEROLES, DEFAULTS, GpxError, messages }
  *   <joinfs-gpx-to-jfs> custom element (Shadow DOM)
- * The recording layout is documented in the README; tools/reference/gpx2jfs.py is an independent reference writer.
+ * The recording format is documented in JoinFS (docs/recording/jfs2/format-spec.md); see the README.
  * Units used by JoinFS: radians, metres, m/s; pitch + = nose DOWN, bank + = LEFT wing down;
  * velocity in world frame (X east, Y up, Z north).
  *
@@ -33,7 +33,6 @@
 
     const G = 9.80665, R_EARTH = 6371008.8, KT = 0.514444;
     const DEG2RAD = Math.PI / 180.0, RAD2DEG = 180.0 / Math.PI;
-    const FRAME_AIRCRAFT_POSITION = 1;
     // JoinFS type roles. 0 = unknown: JoinFS skips the type-role comparison entirely when either side is 0
     // (Substitution.Match: +15 for a match, -240 for a mismatch without an exact ICAO type match), so leaving it
     // unknown is safer than guessing - the ICAO type designator carries the model matching instead.
@@ -42,8 +41,7 @@
       singleprop: 1, twinprop: 2, airliner: 3, rotorcraft: 4, glider: 5,
       fighter: 6, bomber: 7, fourprop: 8, airship: 9, balloon: 10,
     };
-    // Defaults = standard MSFS 2024 Cessna 172. File version 21005 is the first that stores the ICAO strings.
-    // fs2024 selects the JoinFS-FS2024 layout (livery + ICAO type + ICAO airline); false = other builds (ICAO strings only).
+    // Defaults = standard MSFS 2024 Cessna 172.
     const DEFAULTS = {
       hz: 5, model: 'Cessna 172 Wheels', typerole: 0, callsign: 'ASGX', nickname: '',
       pitchTrimDeg: 2, maxBankDeg: 45, groundAglM: 8, groundMaxKt: 90, gapS: 30, smoothS: 3,
@@ -82,12 +80,9 @@
       // flag flips - at rotation, at touchdown, and repeatedly if the flag chatters near its threshold.
       groundBlendS: 2,
       // STATIC CG TO GROUND, in metres: how far the recorded altitude sits above the point where the wheels touch.
-      // Only the older JoinFS layout (26.6-beta, version 21008 with a 4-byte field per position frame) stores it;
-      // the current JoinFS (upstream #181, JfsFrames.cs) neither writes nor reads it and treats it as 0, which is
-      // exactly "my altitude is the contact point" - true here because the on-ground altitude is clamped to the
-      // field reference further down. So by default the field is NOT written (writeStaticCg: false) and the value
-      // below has no effect on the output. Set writeStaticCg: true to produce the older layout; then 0 keeps the
-      // meaning above and `null` writes NaN ("unknown": JoinFS makes no ground correction at all).
+      // By default it is not stated (NaN, "not provided"), so JoinFS makes no ground correction from it. Set
+      // writeStaticCg: true to store the value below; then 0 means "my altitude is the contact point" - true here
+      // because the on-ground altitude is clamped to the field reference further down - and `null` writes NaN.
       writeStaticCg: false,
       groundClearanceM: 0,
       // Control-surface deflections. 'off' (the default) writes them neutral, which is all a GPX honestly
@@ -99,7 +94,7 @@
       controlsPitchFullDps: 10,     // pitch rate that means full elevator
       controlsLoadFullG: 1.0,       // extra load factor that means full elevator, added to the pitch-rate term
       controlsRudderRatio: 0.3,     // rudder as a fraction of the aileron deflection
-      jfsVersion: 21008, fs2024: true, icaoType: 'C172', icaoAirline: '', livery: '', maxPoints: 200000,
+      icaoType: 'C172', icaoAirline: '', livery: '', maxPoints: 200000,
       // Aircraft systems (gear, flaps, lights) derived from the track. systems: 'full' | 'off'
       systems: 'full',
       flapsTakeoff: 0.2, flapsLanding: 1.0,                       // FLAPS HANDLE PERCENT (0..1)
@@ -432,8 +427,8 @@
         // with what groundClearanceM says about it. At the default 0 the two are the same. Declaring the spawned
         // model's real gear height instead leaves JoinFS's ground-clearance correction with nothing to add, which
         // is what removes the step at liftoff when that correction is switched off again. A recording that does
-        // not carry the clearance (writeStaticCg false, the current JoinFS layout) is read as 0 by JoinFS, so the
-        // floor must be the plain field there or the aircraft would hover by the declared amount.
+        // not state the clearance (writeStaticCg false) must keep the plain field as its floor, or the aircraft
+        // would hover by the declared amount.
         const floor = ref + ((o.writeStaticCg && o.groundClearanceM) || 0);
         const altOut = ground ? Math.max(alt[i], floor) : alt[i];
         samples[i] = {
@@ -451,70 +446,180 @@
       return { samples, groundStretches };
     }
 
-    // ---- .jfs writer ----------------------------------------------
+    // ---- .jfs2 writer ---------------------------------------------
+    // JoinFS 26.8+ recording format (JoinFS/docs/recording/jfs2/format-spec.md; bodies: the JFP2 codecs). One track,
+    // uncompressed chunks of about 2 s (every fifth a keyframe with a snapshot), finished with index and footer.
     const utf8 = new TextEncoder();
+    const CHUNK_SPAN_US = 2000000, CHUNKS_PER_KEYFRAME = 5, SOURCE_APP = 'joinfs-gpx-to-jfs', TRACK = 1;
+    const KIND = { open: 1, close: 2, identity: 3, position: 4, variables: 5 };
+    const KIND_NAMES = ['track-open', 'track-close', 'identity', 'position', 'variables'];
 
-    function stringBytes(s) {
-      const b = utf8.encode(s);
-      let n = b.length;
-      const prefix = [];
-      for (;;) {                                   // .NET 7-bit encoded length
-        const byte = n & 0x7f;
-        n >>>= 7;
-        if (n) prefix.push(byte | 0x80); else { prefix.push(byte); break; }
-      }
-      const out = new Uint8Array(prefix.length + b.length);
-      out.set(prefix, 0); out.set(b, prefix.length);
-      return out;
+    const CRC_TABLE = new Uint32Array(256);
+    for (let n = 0; n < 256; n++) {
+      let c = n;
+      for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+      CRC_TABLE[n] = c >>> 0;
+    }
+    function crc32(b) {
+      let c = 0xffffffff;
+      for (let i = 0; i < b.length; i++) c = CRC_TABLE[(c ^ b[i]) & 0xff] ^ (c >>> 8);
+      return (c ^ 0xffffffff) >>> 0;
     }
 
-    function writeJfs(samples, o, prog, sys) {
-      const v = o.jfsVersion;
-      if (v < 10023) throw new GpxError('jfsVersion must be >= 10023', 'badVersion');
-      const head = [stringBytes(o.callsign), stringBytes(o.nickname), stringBytes(o.model)];
-      const tail = [];
-      if (o.fs2024 && v >= 21004) tail.push(stringBytes(o.livery));
-      if ((o.fs2024 && v >= 21005) || (!o.fs2024 && v >= 21004)) tail.push(stringBytes(o.icaoType), stringBytes(o.icaoAirline));
-      const len = (a) => a.reduce((s, x) => s + x.length, 0);
-      const withCg = !!o.writeStaticCg && v >= 21008;   // older layout only, see DEFAULTS.writeStaticCg
-      const frameSize = 96 + (withCg ? 4 : 0);
-      const cgFt = o.groundClearanceM === null || o.groundClearanceM === undefined ? NaN : o.groundClearanceM / 0.3048;
-      const size = 2 + 4 + 1 + len(head) + 1 + 4 + samples.length * frameSize + (sys ? sys.bytes : 0) + len(tail) + 4;
-      const buf = new ArrayBuffer(size), dv = new DataView(buf), u8 = new Uint8Array(buf);
-      let p = 0;
-      dv.setInt16(p, v, true); p += 2;
-      dv.setInt32(p, 1, true); p += 4;                       // one aircraft
-      dv.setUint8(p, 1); p += 1;                             // plane
-      for (const b of head) { u8.set(b, p); p += b.length; }
-      dv.setUint8(p, o.typerole); p += 1;
-      dv.setInt32(p, samples.length + (sys ? sys.count : 0), true); p += 4;
+    // growable little-endian buffer
+    function Out(capacity) {
+      let u8 = new Uint8Array(capacity || 128), dv = new DataView(u8.buffer);
+      const o = { length: 0 };
+      const take = (n) => {
+        const at = o.length;
+        if (at + n > u8.length) {
+          const next = new Uint8Array(Math.max(at + n, u8.length * 2));
+          next.set(u8.subarray(0, at)); u8 = next; dv = new DataView(u8.buffer);
+        }
+        o.length = at + n;
+        return at;
+      };
+      o.u8 = (v) => { const at = take(1); u8[at] = v; return o; };
+      o.u16 = (v) => { const at = take(2); dv.setUint16(at, v, true); return o; };
+      o.i16 = (v) => { const at = take(2); dv.setInt16(at, v, true); return o; };
+      o.u32 = (v) => { const at = take(4); dv.setUint32(at, v >>> 0, true); return o; };
+      o.i32 = (v) => { const at = take(4); dv.setInt32(at, v, true); return o; };
+      o.i64 = (v) => { const at = take(8); dv.setBigInt64(at, BigInt(v), true); return o; };
+      o.f32 = (v) => { const at = take(4); dv.setFloat32(at, v, true); return o; };
+      o.f64 = (v) => { const at = take(8); dv.setFloat64(at, v, true); return o; };
+      o.bytes = (b) => { const at = take(b.length); u8.set(b, at); return o; };
+      o.varint = (v) => { while (v >= 128) { o.u8((v % 128) | 128); v = Math.floor(v / 128); } return o.u8(v); };
+      o.zigzag = (v) => o.varint(v >= 0 ? v * 2 : -v * 2 - 1);
+      o.string = (s) => { const b = utf8.encode(s || ''); return o.varint(b.length).bytes(b); };   // container strings
+      o.text = (s, limit) => {                                   // body strings: u16 length, cut at a character boundary
+        const b = utf8.encode(s || '');
+        let n = Math.min(b.length, limit);
+        while (n > 0 && n < b.length && (b[n] & 0xc0) === 0x80) n--;
+        return o.u16(n).bytes(b.subarray(0, n));
+      };
+      o.view = () => u8.subarray(0, o.length);
+      return o;
+    }
+
+    function block(type, body) {
+      const o = Out(body.length + 9).u8(type).u32(body.length).bytes(body);
+      const crc = crc32(o.view());
+      return o.u32(crc).view();
+    }
+
+    function identityBody(o) {
+      const b = Out(256).u32(TRACK).u8(1 | 2).u8(o.typerole);    // flags: aircraft, plane
+      b.text(o.callsign, 32).text(o.model, 256).text(o.livery, 256).text(o.icaoType, 8).text(o.icaoAirline, 8);
+      b.text('', 32).text('', 16).text('', 16).text('', 8);      // registration, flight number, class code, WTC
+      return b.view();
+    }
+
+    function positionBody(s, us, cg) {
+      const b = Out(103).u32(TRACK).f64(us / 1e6).f64(s.lat).f64(s.lon).f64(s.alt);
+      // angular velocity is X=pitch-rate, Y=heading-rate, Z=bank-rate (matches JoinFS's own Vector convention for
+      // angles, x=pitch/y=heading/z=bank - see the comment above angVelPitch) even though the PBH triple just
+      // before it is written pitch-bank-heading; do not transpose the two.
+      for (const f of [s.pitch, s.bank, s.heading, s.vE, s.vU, s.vN, s.angVelPitch, s.angVelHeading, s.angVelBank, 0, 0, 0]) b.f32(f);
+      // rudder, elevator, aileron, then both brakes - value * 16384
+      const axis = (x) => Math.max(-16384, Math.min(16384, Math.round((x || 0) * 16384)));
+      for (const c of [s.rudder, s.elevator, s.aileron, 0, 0]) b.i16(axis(c));
+      return b.f32(s.elevation).f32(cg).u8(s.ground ? 1 : 0).view();
+    }
+
+    // entries: [vuid, kind (0 int, 1 float), value]
+    function variablesBody(entries) {
+      const b = Out(5 + entries.length * 9).u32(TRACK).u8(entries.length);
+      for (const [id, kind, value] of entries) {
+        b.u32(id).u8(kind);
+        if (kind) b.f32(value); else b.i32(value);
+      }
+      return b.view();
+    }
+
+    function writeJfs2(samples, o, prog, sys, startUtcUs) {
+      const cg = !o.writeStaticCg || o.groundClearanceM === null || o.groundClearanceM === undefined ? NaN : o.groundClearanceM / 0.3048;
+      const parts = [Uint8Array.of(0xfa, 0x00, 0x4a, 0x46, 0x53, 0x32, 0x0d, 0x0a)];
+      let offset = 8;
+      const push = (b) => { parts.push(b); offset += b.length; };
+      push(block(1, Out(64).u8(1).u8(0).u32(0).u32(0).i64(startUtcUs).varint(1).string('app').string(SOURCE_APP).view()));
+      KIND_NAMES.forEach((name, i) => push(block(2, Out(32).varint(i + 1).string(name).u8(1).view())));
+
+      const record = (kind, us, body) => ({ kind, us, body });
+      const chunks = [];
+      let records = [], snapshot = [], keyframe = true, tMin = 0, tMax = 0;
+      // state for the next keyframe's snapshot
+      let position = null;
+      const variables = new Map();
+      let variablesUs = 0;
+      const open = record(KIND.open, 0, Out(32).u8(0).string(o.nickname).string(SOURCE_APP).string('').view());
+      const identity = record(KIND.identity, 0, identityBody(o));
+
+      const endChunk = () => {
+        if (!records.length) return;
+        const payload = Out(65536);
+        for (const run of [snapshot, records]) {
+          let previous = tMin;
+          for (const r of run) { payload.varint(r.kind).varint(TRACK).zigzag(r.us - previous).varint(r.body.length).bytes(r.body); previous = r.us; }
+        }
+        const body = Out(payload.length + 30).i64(tMin).i64(tMax).u8(keyframe ? 1 : 0).u8(0)
+          .u32(snapshot.length).u32(records.length).u32(payload.length).bytes(payload.view());
+        chunks.push({ offset, tMin, tMax, flags: keyframe ? 1 : 0 });
+        push(block(3, body.view()));
+        records = [];
+        snapshot = [];
+        keyframe = chunks.length % CHUNKS_PER_KEYFRAME === 0;
+      };
+      const add = (r) => {
+        if (!records.length) {
+          tMin = r.us;
+          if (keyframe && position) {
+            snapshot = [open, identity, position];
+            if (variables.size) snapshot.push(record(KIND.variables, variablesUs, variablesBody(Array.from(variables.values()))));
+          }
+        }
+        tMax = r.us;
+        records.push(r);
+      };
+
+      let last = 0;
       for (let k = 0; k < samples.length; k++) {
         if (prog && (k & 8191) === 0) prog(k / samples.length);
-        const s = samples[k];
-        dv.setUint8(p, FRAME_AIRCRAFT_POSITION); p += 1;
-        dv.setFloat64(p, s.t, true); p += 8;
-        dv.setFloat64(p, s.lat, true); p += 8;
-        dv.setFloat64(p, s.lon, true); p += 8;
-        dv.setFloat64(p, s.alt, true); p += 8;
-        // angular velocity is X=pitch-rate, Y=heading-rate, Z=bank-rate (matches JoinFS's own Vector
-        // convention for angles, x=pitch/y=heading/z=bank - see the comment above angVelPitch) even though
-        // the PBH triple just before it is written pitch-bank-heading; do not transpose the two.
-        for (const f of [s.pitch, s.bank, s.heading, s.vE, s.vU, s.vN, s.angVelPitch, s.angVelHeading, s.angVelBank, 0, 0, 0]) {
-          dv.setFloat32(p, f, true); p += 4;
+        const us = Math.round(samples[k].t * 1e6);
+        if (k === 0) { open.us = identity.us = us; add(open); add(identity); }
+        const p = record(KIND.position, us, positionBody(samples[k], us, cg));
+        add(p);
+        position = p;
+        const extra = sys && sys.byIdx.get(k);               // gear/flaps/lights share the sample's timestamp
+        if (extra) {
+          add(record(KIND.variables, us, variablesBody(extra)));
+          for (const e of extra) variables.set(e[0], e);
+          variablesUs = us;
         }
-        // rudder, elevator, aileron, then both brakes - value * 16384, as a .NET BinaryWriter would
-        const axis = (x) => Math.max(-16384, Math.min(16384, Math.round((x || 0) * 16384)));
-        for (const c of [s.rudder, s.elevator, s.aileron, 0, 0]) { dv.setInt16(p, axis(c), true); p += 2; }
-        dv.setFloat32(p, s.elevation, true); p += 4;
-        dv.setUint8(p, s.ground ? 1 : 0); p += 1;
-        if (withCg) { dv.setFloat32(p, cgFt, true); p += 4; }
-        const extra = sys && sys.byIdx.get(k);           // gear/flaps/lights frames share the sample's timestamp
-        if (extra) { u8.set(extra, p); p += extra.length; }
+        last = us;
+        if (tMax - tMin >= CHUNK_SPAN_US) endChunk();
       }
-      for (const b of tail) { u8.set(b, p); p += b.length; }
-      dv.setInt32(p, 0, true); p += 4;                       // no non-aircraft objects
-      if (p !== size) throw new Error('internal size mismatch ' + p + ' vs ' + size);
-      return u8;
+      add(record(KIND.close, last, new Uint8Array(0)));
+      endChunk();
+
+      if (sys) {                                             // names the variable ids for people and tools
+        const names = [[VU.gear, 'GEAR HANDLE POSITION'], [VU.flaps, 'FLAPS HANDLE PERCENT'], [VU.lightStates, 'LIGHT STATES'],
+          [VU.nav, 'LIGHT STATES1'], [VU.beacon, 'LIGHT STATES2'], [VU.landing, 'LIGHT STATES4'], [VU.taxi, 'LIGHT STATES8'], [VU.strobe, 'LIGHT STROBE']];
+        const text = names.map(([id, name]) => id.toString(16).padStart(8, '0') + '\t' + name + '\n').join('');
+        push(block(5, Out(512).string('variable-names.txt').string('text/plain; charset=utf-8').bytes(utf8.encode(text)).view()));
+      }
+
+      const index = Out(1024).varint(chunks.length);
+      for (const c of chunks) index.i64(c.offset).i64(c.tMin).i64(c.tMax).u8(c.flags);
+      index.varint(1).varint(TRACK).i64(open.us).i64(last).string(o.callsign).string(o.model);
+      const indexOffset = offset;
+      push(block(4, index.view()));
+      const at = Out(8).i64(indexOffset).view();
+      push(Out(20).bytes(at).u32(crc32(at)).bytes(utf8.encode('JFS2END\n')).view());
+
+      const data = new Uint8Array(offset);
+      let p = 0;
+      for (const part of parts) { data.set(part, p); p += part.length; }
+      return data;
     }
 
     // ---- gear / flaps / lights ------------------------------------------
@@ -682,7 +787,7 @@
         gearUpS: gearUp ? at(retract) : null, gearDownS: gearUp ? at(gearDown) : null, touchdownS: at(touchdown), vacatedS: at(vacated) } };
     }
 
-    // one Integer + one Float variable frame per snapshot, aligned with a position sample
+    // the full set of system variables at a few position samples: [vuid, kind (0 int, 1 float), value]
     function buildSystemFrames(plan, samples, o) {
       const n = samples.length, hz = o.hz;
       const idxs = new Set([0]);
@@ -693,34 +798,20 @@
       const st = Object.assign({}, plan.initial);
       let e = 0;
       const byIdx = new Map();
-      let count = 0, bytes = 0;
       for (const idx of order) {
         while (e < plan.ev.length && plan.ev[e].idx <= idx) Object.assign(st, plan.ev[e++].set);
-        const t = samples[idx].t;
-        const ints = [];
-        ints.push([VU.gear, st.gear]);                     // fixed-gear aircraft are expected to ignore the handle
         const mask = st.nav | (st.beacon << 1) | (st.landing << 2) | (st.taxi << 3) | (st.strobe << 4);
-        ints.push([VU.lightStates, mask], [VU.nav, st.nav], [VU.beacon, st.beacon], [VU.landing, st.landing],
-                  [VU.taxi, st.taxi], [VU.strobe, st.strobe]);
-        const floats = [[VU.flaps, st.flaps]];
-        const buf = new Uint8Array((1 + 8 + 2 + ints.length * 8) + (1 + 8 + 2 + floats.length * 8));
-        const dv = new DataView(buf.buffer);
-        let p = 0;
-        dv.setUint8(p, 11); p += 1;                                  // FrameType.IntegerVariables
-        dv.setFloat64(p, t, true); p += 8;
-        dv.setUint16(p, ints.length, true); p += 2;
-        for (const [id, val] of ints) { dv.setUint32(p, id, true); p += 4; dv.setInt32(p, val, true); p += 4; }
-        dv.setUint8(p, 12); p += 1;                                  // FrameType.FloatVariables
-        dv.setFloat64(p, t, true); p += 8;
-        dv.setUint16(p, floats.length, true); p += 2;
-        for (const [id, val] of floats) { dv.setUint32(p, id, true); p += 4; dv.setFloat32(p, val, true); p += 4; }
-        byIdx.set(idx, buf);
-        count += 2; bytes += buf.length;
+        byIdx.set(idx, [
+          [VU.gear, 0, st.gear],                             // fixed-gear aircraft are expected to ignore the handle
+          [VU.lightStates, 0, mask], [VU.nav, 0, st.nav], [VU.beacon, 0, st.beacon], [VU.landing, 0, st.landing],
+          [VU.taxi, 0, st.taxi], [VU.strobe, 0, st.strobe],
+          [VU.flaps, 1, st.flaps],
+        ]);
       }
-      return { byIdx, count, bytes };
+      return { byIdx, count: byIdx.size };
     }
 
-    // ---- points -> .jfs -------------------------------------------
+    // ---- points -> .jfs2 ------------------------------------------
     // onProgress(fraction 0..1) is optional.
     function convertPoints(rawPts, name, options, onProgress) {
       const o = Object.assign({}, DEFAULTS, options || {});
@@ -735,7 +826,8 @@
       const { samples, groundStretches } = derive(grid, o, rep(0.35, 0.6));
       const plan = o.systems === 'off' ? null : planSystems(samples, o);
       const sys = plan ? buildSystemFrames(plan, samples, o) : null;
-      const data = writeJfs(samples, o, rep(0.6, 1), sys);
+      // StartUtc: when recording time 0 happened, i.e. the time of the first GPX point
+      const data = writeJfs2(samples, o, rep(0.6, 1), sys, Math.round(pts[0].t * 1e6));
       let dist = 0, maxAlt = -Infinity;
       for (let i = 0; i < pts.length - 1; i++) dist += hav(pts[i], pts[i + 1]);
       for (const p of pts) maxAlt = Math.max(maxAlt, p.ele);
@@ -747,7 +839,7 @@
         info: {
           trackName: name, inputPoints: pts.length, frames: samples.length, durationS: r1(dur),
           distanceKm: Math.round(dist / 10) / 100, maxAltM: r1(maxAlt), maxSpeedKt: r1(maxSp / KT),
-          bytes: data.length, jfsVersion: o.jfsVersion,
+          bytes: data.length,
           systems: plan ? Object.assign({ variableFrames: sys.count }, plan.marks) : null,
           groundStretches,
         },
@@ -987,12 +1079,8 @@
     'field.model': 'Model title',
     'hint.model': 'Exact aircraft title as installed in the *replaying* simulator \u2013 it lets JoinFS replay that exact model and livery if available instead of substituting a similar aircraft.',
     'field.livery': 'Livery',
-    'hint.livery': '*MSFS 2024 builds only* \u2013 exact livery name; together with the model title it selects the precise aircraft. Leave empty if unsure.',
+    'hint.livery': 'Exact livery name (MSFS 2024) \u2013 together with the model title it selects the precise aircraft. Leave empty if unsure.',
     'field.nickname': 'Pilot name',
-    'field.build': 'JoinFS build',
-    'hint.build': 'Recordings differ between builds \u2013 pick the one you replay with.',
-    'build.fs2024': 'MSFS 2024',
-    'build.other': 'MSFS 2020 / FSX / P3D / X-Plane',
     'preset.title': 'Preset by this page',
     'warn.elevationScale': 'This track\u2019s elevation looks like it lost a digit somewhere \u2013 every value is an exact multiple of 0.1, which real GPS or barometric altitude never is. A known cause is an IGC-to-GPX conversion step that writes real terrain heights at a tenth of their size.',
     'btn.applyElevationScale': 'Multiply every altitude by 10',
@@ -1026,7 +1114,6 @@
     'err.fewDistinct': 'The track has fewer than 2 distinct timestamps.',
     'err.tooLarge': 'The track is too large ({points} points, limit {limit}).',
     'err.tooLong': 'The track is too long for the chosen frame rate.',
-    'err.badVersion': 'Unsupported recording version.',
   };
 
   const ICON = {
@@ -1039,7 +1126,7 @@
   // <joinfs-gpx-to-jfs> custom element (Material Design)
   //
   // Attributes / URL parameters (URL wins over attribute):
-  //   icao-type | ?icao   callsign   model   nickname   build
+  //   icao-type | ?icao   callsign   model   livery   nickname
   //   A valid value PRESETS the setting and hides its input field. Add the boolean attribute `editable`
   //   to keep the fields visible and use the values only as defaults instead.
   //   typerole  systems  hz  elevation-scale  altitude-offset  smooth-pos  ground-clearance  controls
@@ -1052,14 +1139,13 @@
   api2.messages = { en: EN };
 
   if (typeof HTMLElement !== 'undefined' && typeof customElements !== 'undefined' && !customElements.get('joinfs-gpx-to-jfs')) {
-    const BUILDS = ['fs2024', 'other'];
     const ICAO_RE = /^[A-Z0-9]{2,4}$/;
     const MAX_MB = 50;
     const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
     const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
     // setting key -> element id of its input
-    const IDS = { icaoType: 'icao', callsign: 'callsign', model: 'model', livery: 'livery', nickname: 'nick', build: 'build' };
+    const IDS = { icaoType: 'icao', callsign: 'callsign', model: 'model', livery: 'livery', nickname: 'nick' };
     const FIELDS = Object.keys(IDS);
     // Settings without an input field: they are taken from attribute / URL parameter or left at their default.
     // `typerole` because JoinFS reads the byte from the recording verbatim and a wrong guess actively hurts model
@@ -1072,7 +1158,7 @@
     const KEYS = FIELDS.concat(HIDDEN);
     const BASE_DEFAULTS = {
       icaoType: DEFAULTS.icaoType, callsign: DEFAULTS.callsign, model: DEFAULTS.model, livery: '', nickname: '',
-      typerole: 'unknown', systems: 'full', build: 'fs2024', hz: String(DEFAULTS.hz),
+      typerole: 'unknown', systems: 'full', hz: String(DEFAULTS.hz),
       elevationScale: String(DEFAULTS.elevationScale),
       altitudeOffset: String(DEFAULTS.altitudeOffsetM),
       smoothPos: String(DEFAULTS.smoothPosS),
@@ -1096,7 +1182,6 @@
       livery: (v) => String(v).trim().slice(0, 128),
       nickname: (v) => String(v).trim().slice(0, 32),
       typerole: (v) => (has(TYPEROLES, String(v)) ? String(v) : undefined),
-      build: (v) => (BUILDS.includes(String(v)) ? String(v) : undefined),
       systems: (v) => (['full', 'off'].includes(String(v)) ? String(v) : undefined),
       // 1-30 Hz; the converter still refuses a track that would blow up the frame count (err.tooLong)
       hz: num(1, 30),
@@ -1112,14 +1197,14 @@
     };
     const PARAM_NAMES = {
       icaoType: ['icao', 'icao-type'], callsign: ['callsign'], model: ['model'], livery: ['livery'], nickname: ['nickname'],
-      typerole: ['typerole'], build: ['build'], systems: ['systems'], hz: ['hz'],
+      typerole: ['typerole'], systems: ['systems'], hz: ['hz'],
       elevationScale: ['elevation-scale'],
       altitudeOffset: ['altitude-offset', 'alt-offset'],
       smoothPos: ['smooth-pos'], groundClearance: ['ground-clearance'], controls: ['controls'],
     };
     const ATTR_NAMES = {
       icaoType: 'icao-type', callsign: 'callsign', model: 'model', livery: 'livery', nickname: 'nickname',
-      typerole: 'typerole', build: 'build', systems: 'systems', hz: 'hz', elevationScale: 'elevation-scale', altitudeOffset: 'altitude-offset',
+      typerole: 'typerole', systems: 'systems', hz: 'hz', elevationScale: 'elevation-scale', altitudeOffset: 'altitude-offset',
       smoothPos: 'smooth-pos', groundClearance: 'ground-clearance', controls: 'controls',
     };
 
@@ -1578,9 +1663,7 @@ progress{width:100%;height:4px;margin-top:.5rem;accent-color:var(--_accent)}
         const start = Object.assign({}, defs, this.loadPrefs(), this._locked);
         for (const k of FIELDS) { if (has(this._locked, k)) start[k] = this._locked[k]; }
 
-        // The recording only has a livery slot in the MSFS 2024 layout, so the field is pointless for the other
-        // builds: it starts hidden there and syncLivery() follows the build select while the user changes it.
-        const hides = (k) => has(this._locked, k) || (k === 'livery' && start.build !== 'fs2024');
+        const hides = (k) => has(this._locked, k);
         const wrap = (k, inner) => '<div class="field' + (inner.sel ? ' sel' : '') + '" id="f-' + IDS[k] + '"'
           + (hides(k) ? ' hidden' : '') + '>' + inner.html + '</div>';
         const text = (k, opts) => wrap(k, {
@@ -1619,7 +1702,6 @@ progress{width:100%;height:4px;margin-top:.5rem;accent-color:var(--_accent)}
           + text('model', { name: 'model', hint: true, max: 128 })
           + text('livery', { name: 'livery', hint: true, max: 128 })
           + text('nickname', { name: 'nickname', max: 32 })
-          + select('build', 'build', [['fs2024', 'build.fs2024'], ['other', 'build.other']], 'hint.build')
           + '<button class="btn" id="go" disabled' + (auto ? ' hidden' : '') + ' data-i18n="btn.convert"></button>'
           + '<div id="out" role="status" aria-live="polite"></div>'
           + (shown.length ? '<div class="foot"><span' + (stored ? ' data-i18n="storage.note"' : '') + '></span>'
@@ -1650,7 +1732,6 @@ progress{width:100%;height:4px;margin-top:.5rem;accent-color:var(--_accent)}
         });
         const onEdit = (e) => {
           if (e.target.id === 'file') return;
-          this.syncLivery();
           this.validate();
           this.savePrefs();
           if (this._hasResult) this.$('out').textContent = '', this._hasResult = false;     // settings changed -> result is stale
@@ -1672,18 +1753,8 @@ progress{width:100%;height:4px;margin-top:.5rem;accent-color:var(--_accent)}
           this.validate();
         });
 
-        this.syncLivery();
         this.applyI18n();
         this.loadLocale();
-      }
-
-      // The livery string is part of the MSFS 2024 recording layout only; for the other builds the field would be
-      // a setting with no effect, so it is hidden. A preset livery stays hidden either way. The value is kept, so
-      // switching the build back brings it up again; the converter ignores it for the other builds regardless.
-      syncLivery() {
-        const f = this.$('f-livery'), build = this.$('build');
-        if (!f || !build || has(this._locked, 'livery')) return;
-        f.hidden = build.value !== 'fs2024';
       }
 
       // ---------------- drop zone state ----------------
@@ -1796,8 +1867,6 @@ progress{width:100%;height:4px;margin-top:.5rem;accent-color:var(--_accent)}
             livery: v.livery,
             nickname: v.nickname,
             typerole: TYPEROLES[this._fixed.typerole],
-            jfsVersion: DEFAULTS.jfsVersion,         // 21008: ICAO strings; the static-CG field is not written (current JoinFS layout)
-            fs2024: v.build === 'fs2024',
             systems: this._fixed.systems,
             hz: Number(this._fixed.hz),
             elevationScale,
@@ -1808,7 +1877,7 @@ progress{width:100%;height:4px;margin-top:.5rem;accent-color:var(--_accent)}
             ...this.flapOptions(),
           }, { signal: abort.signal, onProgress: (f) => { prog.value = f; } });
           const stem = file.name.replace(/\.[^.]*$/, '').replace(/[^A-Za-z0-9._-]+/g, '_').slice(0, 60) || 'recording';
-          const filename = stem + '.jfs';
+          const filename = stem + '.jfs2';
           if (this._url) URL.revokeObjectURL(this._url);
           const blob = new Blob([data], { type: 'application/octet-stream' });
           this._url = URL.createObjectURL(blob);

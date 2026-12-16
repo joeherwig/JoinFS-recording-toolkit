@@ -20,12 +20,8 @@
   "field.model": "Model title",
   "hint.model": "Exact aircraft title as installed in the *replaying* simulator – it lets JoinFS replay that exact model and livery if available instead of substituting a similar aircraft.",
   "field.livery": "Livery",
-  "hint.livery": "*MSFS 2024 builds only* – exact livery name; together with the model title it selects the precise aircraft. Leave empty if unsure.",
+  "hint.livery": "Exact livery name (MSFS 2024) – together with the model title it selects the precise aircraft. Leave empty if unsure.",
   "field.nickname": "Pilot name",
-  "field.build": "JoinFS build",
-  "hint.build": "Recordings differ between builds – pick the one you replay with.",
-  "build.fs2024": "MSFS 2024",
-  "build.other": "MSFS 2020 / FSX / P3D / X-Plane",
   "preset.title": "Preset by this page",
   "warn.elevationScale": "This track’s elevation looks like it lost a digit somewhere – every value is an exact multiple of 0.1, which real GPS or barometric altitude never is. A known cause is an IGC-to-GPX conversion step that writes real terrain heights at a tenth of their size.",
   "btn.applyElevationScale": "Multiply every altitude by 10",
@@ -58,6 +54,5 @@
   "err.fewPoints": "The GPX file needs at least 2 track points with timestamps.",
   "err.fewDistinct": "The track has fewer than 2 distinct timestamps.",
   "err.tooLarge": "The track is too large ({points} points, limit {limit}).",
-  "err.tooLong": "The track is too long for the chosen frame rate.",
-  "err.badVersion": "Unsupported recording version."
+  "err.tooLong": "The track is too long for the chosen frame rate."
 }

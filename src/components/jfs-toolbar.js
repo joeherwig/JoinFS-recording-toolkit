@@ -1,24 +1,14 @@
 // <jfs-toolbar> - import/save controls, map/app theme + locale switches, clear-selection, warnings
 // banner. See PLAN.md Step 1/6.
 
-import { pickFilesToOpen, saveJfsFile } from '../file-io.js';
+import { pickFilesToOpen, saveRecordingFile, KML_FILE } from '../file-io.js';
 import { exportProject } from '../project-model.js';
 import { formats } from '../formats/index.js';
 import { openGpxImportModal, openConverterModal } from './jfs-converter-modal.js';
-import { jfsLegacyFormat } from '../formats/jfs-legacy.js';
+import { jfs2Format } from '../formats/jfs2.js';
 import { t } from '../i18n.js';
 import { svgIcon } from '../track-menu.js';
 import { formatClock, parseClock } from '../clock.js';
-
-// Persists the save-time build-variant choice (matches theme.js's localStorage pattern) so it
-// survives a reload instead of always resetting to the fs2024 default.
-const BUILD_VARIANT_KEY = 'jfs-toolkit:buildVariant';
-function getStoredBuildVariant() {
-  try { return localStorage.getItem(BUILD_VARIANT_KEY) || 'fs2024'; } catch { return 'fs2024'; }
-}
-function setStoredBuildVariant(v) {
-  try { localStorage.setItem(BUILD_VARIANT_KEY, v); } catch { /* ignore (private browsing etc.) */ }
-}
 
 const STYLE = `
   :host { display: flex; align-items: center; gap: 8px; padding: 6px 10px; background: var(--toolbar-bg, #0d0f14); color: var(--fg, #e2e8f0); font: 13px system-ui, sans-serif; border-bottom: 1px solid var(--border, #262b36); flex-wrap: wrap; }
@@ -64,6 +54,15 @@ const STYLE = `
   dialog.edit .edit-footer button.quiet { border-color: transparent; background: transparent; }
   dialog.edit .edit-footer button.primary { background: #2563eb; border-color: #2563eb; color: #fff; font-weight: 600; }
   @media (max-width: 420px) { dialog.edit .fields { grid-template-columns: 1fr; } }
+  dialog.kml { width: min(92vw, 400px); padding: 16px 18px; background: var(--panel-bg, #12141a); color: var(--fg, #e2e8f0); border: 1px solid var(--border, #262b36); border-radius: 14px; box-shadow: 0 12px 36px rgba(0,0,0,.5); }
+  dialog.kml::backdrop { background: rgba(0,0,0,.5); }
+  dialog.kml .kml-head { display: flex; align-items: center; gap: 10px; }
+  dialog.kml h2 { flex: 1; margin: 0; font-size: 15px; font-weight: 600; }
+  dialog.kml .kml-head button { min-width: 44px; min-height: 44px; border: none; background: transparent; font-size: 20px; }
+  dialog.kml p { margin: 4px 0 12px; color: var(--muted, #94a3b8); }
+  dialog.kml .choice { display: block; width: 100%; margin-top: 8px; padding: 10px 12px; text-align: left; border-radius: 8px; }
+  dialog.kml .choice strong { display: block; }
+  dialog.kml .choice span { font-size: 12px; color: var(--muted, #94a3b8); }
   .warnings { position: fixed; top: 44px; right: 10px; z-index: 2000; display: flex; flex-direction: column; gap: 6px; max-width: 360px; }
   .warning { background: #7c2d12; color: #fed7aa; border-radius: 6px; padding: 8px 10px; font-size: 12px; display: flex; gap: 8px; align-items: start; }
   .warning button { background: transparent; border: none; color: inherit; font-size: 14px; padding: 0 0 0 4px; }
@@ -78,12 +77,9 @@ export class JfsToolbar extends HTMLElement {
       <span class="title">${t('app.title')}</span>
       <button id="importBtn" title="${t('toolbar.import')} (Ctrl+O)">${t('toolbar.import')}</button>
       <button id="saveBtn" title="${t('toolbar.save')} (Ctrl+S)">${t('toolbar.save')}</button>
+      <button id="kmlBtn" title="${t('kml.title')}">${t('toolbar.exportKml')}</button>
       <button id="undoBtn" title="${t('toolbar.undo')} (Ctrl+Z)" disabled>↶</button>
       <button id="redoBtn" title="${t('toolbar.redo')} (Ctrl+Shift+Z)" disabled>↷</button>
-      <select id="buildVariant" title="${t('toolbar.buildVariant.fs2024')}">
-        <option value="fs2024" selected>${t('toolbar.buildVariant.fs2024')}</option>
-        <option value="other">${t('toolbar.buildVariant.other')}</option>
-      </select>
       <span class="spacer"></span>
       <select id="appTheme">
         <option value="auto">${t('toolbar.appTheme.auto')}</option>
@@ -91,21 +87,39 @@ export class JfsToolbar extends HTMLElement {
         <option value="dark">${t('toolbar.appTheme.dark')}</option>
       </select>
       <dialog class="edit" id="editDialog"></dialog>
+      <dialog class="kml" id="kmlDialog" aria-labelledby="kmlTitle">
+        <div class="kml-head">
+          <h2 id="kmlTitle">${t('kml.title')}</h2>
+          <button type="button" data-close title="${t('modal.close')}" aria-label="${t('modal.close')}">×</button>
+        </div>
+        <p>${t('kml.intro')}</p>
+        <button type="button" class="choice" data-variant="earth"><strong>${t('kml.earth')}</strong><span>${t('kml.earthHint')}</span></button>
+        <button type="button" class="choice" data-variant="maps"><strong>${t('kml.maps')}</strong><span>${t('kml.mapsHint')}</span></button>
+      </dialog>
       <div class="warnings" id="warnings"></div>
     `;
     this._store = null;
     this._warningsEl = this._root.getElementById('warnings');
-    this._root.getElementById('buildVariant').value = getStoredBuildVariant();
 
     this._root.getElementById('importBtn').addEventListener('click', () => this._doImport());
     this._root.getElementById('saveBtn').addEventListener('click', () => this._doSave());
+    const kmlDialog = this._root.getElementById('kmlDialog');
+    this._root.getElementById('kmlBtn').addEventListener('click', () => {
+      if (this._hasTracks()) kmlDialog.showModal();
+    });
+    // Esc closes natively; a press on the dimmed backdrop (the target is then the dialog itself, outside its box) too
+    kmlDialog.addEventListener('pointerdown', (e) => {
+      const r = kmlDialog.getBoundingClientRect();
+      if (e.target === kmlDialog && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) kmlDialog.close();
+    });
+    kmlDialog.querySelector('[data-close]').addEventListener('click', () => kmlDialog.close());
+    for (const choice of kmlDialog.querySelectorAll('[data-variant]')) {
+      choice.addEventListener('click', () => { kmlDialog.close(); this._doExportKml(choice.dataset.variant); });
+    }
     this._root.getElementById('undoBtn').addEventListener('click', () => this._store && this._store.undo());
     this._root.getElementById('redoBtn').addEventListener('click', () => this._store && this._store.redo());
     this._root.getElementById('appTheme').addEventListener('change', (e) => {
       this.dispatchEvent(new CustomEvent('app-theme-changed', { detail: { theme: e.target.value } }));
-    });
-    this._root.getElementById('buildVariant').addEventListener('change', (e) => {
-      setStoredBuildVariant(e.target.value);
     });
   }
 
@@ -308,6 +322,7 @@ export class JfsToolbar extends HTMLElement {
     this._onEsc = (e) => {
       if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing) return;
       if (document.querySelector('.jfs-track-menu')) return;
+      if (this._root.getElementById('kmlDialog').open) return;
       e.preventDefault();
       e.stopPropagation();
       if (spec.onButton) spec.onButton('cancel', values());
@@ -349,11 +364,11 @@ export class JfsToolbar extends HTMLElement {
    */
   async importFiles(files) {
     // Interactive importers get UI hooks. `convert(file, opts)` runs a converter component in the modal (see
-    // openConverterModal) and decodes the resulting .jfs: { tracks, warnings }, or null when the user cancels.
+    // openConverterModal) and decodes the resulting .jfs2: { tracks, warnings }, or null when the user cancels.
     const convert = async (file, opts) => {
       const result = await openConverterModal(file, opts);
       if (!result) return null;
-      return jfsLegacyFormat.decode(await result.blob.arrayBuffer(), { name: result.filename });
+      return jfs2Format.decode(await result.blob.arrayBuffer(), { name: result.filename });
     };
     const ctx = { ui: { convertGpx: (file) => openGpxImportModal(file) }, convert };
     for (const file of files) {
@@ -377,17 +392,33 @@ export class JfsToolbar extends HTMLElement {
   async openFiles() { return this._doImport(); }
   async save() { return this._doSave(); }
 
-  async _doSave() {
-    if (!this._store || this._store.project.tracks.length === 0) {
-      this._pushWarning('Nothing to save yet - import a .jfs or .gpx file first.');
-      return;
-    }
-    const buildVariant = this._root.getElementById('buildVariant').value;
+  _hasTracks() {
+    if (this._store && this._store.project.tracks.length) return true;
+    this._pushWarning('Nothing to save yet - import a .jfs2 or .gpx file first.');
+    return false;
+  }
+
+  /** The project as it would be saved (time shifts, plugin edits such as trim), encoded with the given format. */
+  async _export(options = {}) {
+    if (this.plugins) await this.plugins.activateForSave();
+    const transform = this.plugins ? (tracks) => this.plugins.applyExportTransforms(tracks) : undefined;
+    return exportProject(this._store.project, { ...options, transform });
+  }
+
+  async _doExportKml(variant) {
+    const labels = Object.fromEntries(['model', 'type', 'pilot', 'recorded', 'duration', 'maxAlt', 'speed'].map((k) => [k, t(`kml.label.${k}`)]));
     try {
-      for (const key of formats.lossWarnings('jfs-legacy', this._store.project)) this._pushWarning(t(key));
-      if (this.plugins) await this.plugins.activateForSave();
-      const bytes = exportProject(this._store.project, { formatId: 'jfs-legacy', buildVariant, transform: this.plugins ? (tracks) => this.plugins.applyExportTransforms(tracks) : undefined });
-      await saveJfsFile(bytes, 'project.jfs');
+      await saveRecordingFile(() => this._export({ formatId: 'kml', variant, labels }), variant === 'maps' ? 'project-web.kml' : 'project.kml', KML_FILE);
+    } catch (err) {
+      if (err.name !== 'AbortError') this._pushWarning(`KML export failed: ${err.message}`);
+    }
+  }
+
+  async _doSave() {
+    if (!this._hasTracks()) return;
+    try {
+      // the export runs after the save location is chosen: compressing a long recording can outlast the click's permission
+      await saveRecordingFile(() => this._export(), 'project.jfs2');
     } catch (err) {
       this._pushWarning(`Save failed: ${err.message}`);
     }

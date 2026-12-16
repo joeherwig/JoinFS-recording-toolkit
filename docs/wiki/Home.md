@@ -1,13 +1,13 @@
 # JoinFS Recording Toolkit
 
-A browser tool to **look at, tidy up and re-save JoinFS flight recordings** (`.jfs`). Every recorded aircraft is a
+A browser tool to **look at, tidy up and re-save JoinFS flight recordings** (`.jfs2`). Every recorded aircraft is a
 track on a map and on a video-editor-style timeline. You can line tracks up in time, cut the beginning and end off a
-track, and save everything as one `.jfs` that JoinFS replays.
+track, and save everything as one `.jfs2` that JoinFS replays.
 
 No installation and no build step: it is plain HTML and JavaScript. Your files never leave your computer.
 
 > [!TIP]
-> **Drag and drop:** drag one or **several** `.jfs`, `.gpx` and `.igc` files (even mixed) from your file manager onto the map
+> **Drag and drop:** drag one or **several** `.jfs2`, `.jfs`, `.gpx` and `.igc` files (even mixed) from your file manager onto the map
 > or the timeline, and they are all imported at once. Each recorded aircraft becomes its own track.
 
 ![The toolkit with three aircraft on the dark map layer](images/overview-dark.png)
@@ -20,7 +20,7 @@ No installation and no build step: it is plain HTML and JavaScript. Your files n
 | understand the map and the timeline | [Map and Timeline](Map-and-Timeline) |
 | move, trim, pin or remove tracks, undo mistakes | [Editing Tracks](Editing-Tracks) |
 | see how high above the ground a flight was | [Ground Height](Ground-Height) |
-| know what ends up in the saved file | [Saving and Formats](Saving-and-Formats) |
+| know what ends up in the saved file, or export KML for Google | [Saving and Formats](Saving-and-Formats) |
 | use the keyboard and mouse faster | [Keyboard and Mouse](Keyboard-and-Mouse) |
 | change the language or the theme | [Language and Theme](Language-and-Theme) |
 | know what is not possible yet | [Known Limitations](Known-Limitations) |
@@ -44,7 +44,7 @@ All of them, with the mouse gestures, are on [Keyboard and Mouse](Keyboard-and-M
 
 ## What it can do
 
-- **Open** `.jfs` recordings (current JoinFS and older ones), `.gpx` tracks and `.igc` glider flight logs (both converted on the fly), several at once.
+- **Open** `.jfs2` recordings (JoinFS 26.8 and later) and older `.jfs` ones, `.gpx` tracks and `.igc` glider flight logs (both converted on the fly), several at once.
 - **Show** every track's path on a map, coloured by altitude, grey while on the ground, with markers for gear, flaps
   and lights; and as altitude and speed charts on a timeline with a moving playhead.
 - **Play back** all tracks together at 0.5x to 50x.
@@ -52,7 +52,7 @@ All of them, with the mouse gestures, are on [Keyboard and Mouse](Keyboard-and-M
   Everything is undoable.
 - **Analyse:** show the terrain under a track and a large, zoomable altitude / ground height diagram of one aircraft
   ([Ground Height](Ground-Height)).
-- **Save** one `.jfs` in the layout current JoinFS reads.
+- **Save** one `.jfs2` for JoinFS 26.8 and later.
 
 The functions beyond the basics (pin, trim, edit aircraft, ground height) are [plugins](Plugin-Concept): the viewer, playback and saving
 work with every plugin switched off or missing.

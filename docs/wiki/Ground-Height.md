@@ -20,7 +20,7 @@ ground.
 - Choosing the entry again hides it; once more shows it again without asking the service a second time (the heights stay
   with the track until you close the page).
 - If the **ALT** lane of that track is switched off, the terrain is on but cannot be seen, and a notice tells you.
-- It is **undoable** (Ctrl+Z) and, like a pin, a working aid: it is **not saved** into the `.jfs`.
+- It is **undoable** (Ctrl+Z) and, like a pin, a working aid: it is **not saved** into the recording.
 
 ## The altitude and ground profile window
 
