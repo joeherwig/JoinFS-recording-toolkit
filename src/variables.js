@@ -17,6 +17,10 @@ export function hashString(str) {
 
 const vuid = (name) => hashString(name.toLowerCase()) || 1;
 
+const SIM_VARS = ['GEAR HANDLE POSITION', 'FLAPS HANDLE PERCENT', 'LIGHT STATES', 'LIGHT STATES1', 'LIGHT STATES2', 'LIGHT STATES4', 'LIGHT STATES8', 'LIGHT STROBE'];
+/** vuid -> SimVar name of the variables this app knows, for a recording's `variable-names.txt`. */
+export const VARIABLE_NAMES = new Map(SIM_VARS.map((name) => [vuid(name), name]));
+
 export const VU = {
   gear: vuid('GEAR HANDLE POSITION'), // integer 0/1
   flaps: vuid('FLAPS HANDLE PERCENT'), // float 0..1

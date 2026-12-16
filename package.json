@@ -1,7 +1,7 @@
 {
   "name": "joinfs-recording-toolkit",
   "version": "1.0.0",
-  "description": "Browser toolkit to visualize and edit JoinFS .jfs flight-recording files on a map and timeline.",
+  "description": "Browser toolkit to visualize and edit JoinFS .jfs2 flight-recording files on a map and timeline.",
   "keywords": [
     "joinfs",
     "jfs",

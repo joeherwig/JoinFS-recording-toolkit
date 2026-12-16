@@ -147,7 +147,7 @@ time 0. The live project is never modified by saving.
 ### Formats that need a converter dialog
 
 `decode(buffer, decodeCtx)` receives `decodeCtx.file` (the dropped or picked file) and `decodeCtx.convert(file, opts)`. It opens
-the toolkit's converter dialog with a web component of your own and resolves `{ tracks, warnings }` (the converter's `.jfs`
+the toolkit's converter dialog with a web component of your own and resolves `{ tracks, warnings }` (the converter's `.jfs2`
 result, decoded), or `null` if the user closes the dialog:
 
 ```js
@@ -161,8 +161,8 @@ async decode(_buffer, decodeCtx) {
 }
 ```
 
-The dialog loads the GPX converter first (your component may build on it) and always sets `build="fs2024"`, `lang` and
-`no-url-params`, so the target-format question is not asked. See `plugins/igc` for a complete example.
+The dialog loads the GPX converter first (your component may build on it) and always sets `lang` and
+`no-url-params`. See `plugins/igc` for a complete example.
 
 ### Modal windows
 

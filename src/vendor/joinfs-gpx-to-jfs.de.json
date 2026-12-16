@@ -20,12 +20,8 @@
   "field.model": "Modelltitel",
   "hint.model": "Genauer Flugzeugtitel, wie er im *abspielenden* Simulator installiert ist – damit spielt JoinFS genau dieses Modell samt Lackierung ab, sofern vorhanden, statt ein ähnliches Flugzeug einzusetzen.",
   "field.livery": "Lackierung",
-  "hint.livery": "*Nur MSFS-2024-Versionen* – genauer Name der Lackierung; zusammen mit dem Modelltitel wählt sie das exakte Flugzeug. Im Zweifel leer lassen.",
+  "hint.livery": "Genauer Name der Lackierung (MSFS 2024) – zusammen mit dem Modelltitel wählt er genau dieses Flugzeug aus. Lass das Feld leer, wenn du unsicher bist.",
   "field.nickname": "Pilotenname",
-  "field.build": "JoinFS-Version",
-  "hint.build": "Aufzeichnungen unterscheiden sich je nach Version – wähle die, mit der du abspielst.",
-  "build.fs2024": "MSFS 2024",
-  "build.other": "MSFS 2020 / FSX / P3D / X-Plane",
   "preset.title": "Von dieser Seite vorgegeben",
   "warn.elevationScale": "Die Höhenangaben dieser Strecke wirken, als fehlte irgendwo eine Stelle – jeder Wert ist ein exaktes Vielfaches von 0,1, was bei echten GPS- oder barometrischen Höhenwerten praktisch nie vorkommt. Eine bekannte Ursache ist eine IGC-zu-GPX-Umwandlung, die reale Geländehöhen nur mit einem Zehntel ihrer Größe schreibt.",
   "btn.applyElevationScale": "Jede Höhe mit 10 multiplizieren",
@@ -58,6 +54,5 @@
   "err.fewPoints": "Die GPX-Datei braucht mindestens 2 Trackpunkte mit Zeitstempel.",
   "err.fewDistinct": "Der Track hat weniger als 2 verschiedene Zeitstempel.",
   "err.tooLarge": "Der Track ist zu groß ({points} Punkte, Limit {limit}).",
-  "err.tooLong": "Der Track ist für die gewählte Bildrate zu lang.",
-  "err.badVersion": "Nicht unterstützte Aufzeichnungsversion."
+  "err.tooLong": "Der Track ist für die gewählte Bildrate zu lang."
 }

@@ -3,13 +3,13 @@
 
 export const hasFileSystemAccess = typeof window !== 'undefined' && 'showOpenFilePicker' in window;
 
-const JFS_TYPES = [{ description: 'JoinFS recording', accept: { 'application/octet-stream': ['.jfs'] } }];
+const RECORDING_FILE = { description: 'JoinFS recording', mime: 'application/octet-stream', extension: '.jfs2' };
 
 /**
- * Opens a file picker for the given extensions (the formats registry's importable ones, e.g. ['.jfs', '.gpx']);
+ * Opens a file picker for the given extensions (the formats registry's importable ones, e.g. ['.jfs2', '.jfs', '.gpx']);
  * returns [{ file, handle }] (handle is null in the fallback path).
  */
-export async function pickFilesToOpen(extensions = ['.jfs', '.gpx']) {
+export async function pickFilesToOpen(extensions = ['.jfs2', '.jfs', '.gpx']) {
   if (hasFileSystemAccess) {
     const handles = await window.showOpenFilePicker({
       multiple: true,
@@ -32,21 +32,24 @@ export async function pickFilesToOpen(extensions = ['.jfs', '.gpx']) {
   });
 }
 
+export const KML_FILE = { description: 'KML (Google Earth, My Maps)', mime: 'application/vnd.google-earth.kml+xml', extension: '.kml' };
+
 /**
- * Saves `bytes` (Uint8Array) as a .jfs file. If the File System Access API is available, prompts
- * for a save location (or writes back to `suggestedHandle` when the caller already has one open -
- * not currently used, since a project has no single "current file"). Otherwise triggers a browser
- * download via a Blob URL.
+ * Saves a file, by default a .jfs2 recording. `makeBytes()` resolves to the file's bytes. If the File System Access API is available, the
+ * save location is asked for first (the picker needs a fresh user gesture, which a long export would use up); an
+ * existing file is only touched once the bytes are ready. Otherwise triggers a browser download via a Blob URL.
  */
-export async function saveJfsFile(bytes, suggestedName = 'project.jfs') {
+export async function saveRecordingFile(makeBytes, suggestedName = 'project.jfs2', fileType = RECORDING_FILE) {
   if (hasFileSystemAccess) {
-    const handle = await window.showSaveFilePicker({ suggestedName, types: JFS_TYPES });
+    const types = [{ description: fileType.description, accept: { [fileType.mime]: [fileType.extension] } }];
+    const handle = await window.showSaveFilePicker({ suggestedName, types });
+    const bytes = await makeBytes();
     const writable = await handle.createWritable();
     await writable.write(bytes);
     await writable.close();
     return { savedVia: 'fsAccess', handle };
   }
-  const blob = new Blob([bytes], { type: 'application/octet-stream' });
+  const blob = new Blob([await makeBytes()], { type: fileType.mime });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;

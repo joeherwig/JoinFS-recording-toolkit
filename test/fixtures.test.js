@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { decodeJfsFile, encodeJfsFile, LAYOUT } from '../src/jfs-codec.js';
+import { decodeJfsFile } from '../src/jfs-codec.js';
+import { decodeJfs2File, encodeJfs2File } from '../src/jfs2-codec.js';
 import { FIXTURES, buildFixture } from './helpers/fixture-builders.js';
 
 const read = (name) => new Uint8Array(readFileSync(new URL(`./fixtures/${name}`, import.meta.url)));
@@ -23,19 +24,26 @@ test('the two layouts differ by exactly 4 bytes per position frame', () => {
   assert.equal(d, -12 * 4);
 });
 
-test('converter output (vendored) is a current-layout file that the toolkit decodes and re-encodes stably', () => {
+test('converter output (vendored) is a .jfs2 file that the toolkit decodes and saves unchanged', async () => {
   const module = { exports: {} };
   vm.runInNewContext(readFileSync(new URL('../src/vendor/joinfs-gpx-to-jfs.js', import.meta.url), 'utf8'),
     { module, console, URL, setTimeout, TextEncoder, TextDecoder });
-  const pts = Array.from({ length: 120 }, (_, i) => ({ t: 1.78e9 + i, lat: 50 + i * 1e-4, lon: 10 + i * 1.5e-4, ele: 400 + i * 2 }));
-  const { data } = module.exports._core.convertPoints(pts, 'FIXTURE', { systems: 'off' });
-  const first = decodeJfsFile(ab(data));
-  assert.equal(first.layout, LAYOUT.CURRENT);
+  const pts = Array.from({ length: 600 }, (_, i) => ({ t: 1.78e9 + i, lat: 50 + i * 2e-4, lon: 10 + i * 3e-4, ele: 400 + (i < 100 || i > 500 ? 0 : 300) }));
+  const { data } = module.exports._core.convertPoints(pts, 'FIXTURE', { callsign: 'D-EGPX', livery: 'Blue' });
+  const first = await decodeJfs2File(ab(data));
+  assert.deepEqual(first.warnings, []);
+  assert.deepEqual([first.tracks[0].callsign, first.tracks[0].livery], ['D-EGPX', 'Blue']);
+  assert.equal(first.info.startUtc, 1.78e15, 'StartUtc is the time of the first GPX point');
   assert.ok(first.tracks[0].frames.times.length > 100);
-  const again = decodeJfsFile(ab(encodeJfsFile(first.tracks, { buildVariant: 'other' })));
+  assert.ok(first.tracks[0].events.some((e) => e.variable === 'gear'), 'gear/flaps/lights come through');
+
+  const again = await decodeJfs2File(ab(await encodeJfs2File(first.tracks)));
   const a = first.tracks[0].frames, b = again.tracks[0].frames;
-  for (const k of ['lat', 'lon', 'alt']) a[k].forEach((v, i) => assert.ok(Math.abs(v - b[k][i]) < 1e-9, k));
-  for (const k of ['times', 'heading', 'kin', 'ctl', 'groundFlags']) {
-    assert.deepEqual(Array.from(b[k]), Array.from(a[k]), k);
+  const positions = (f) => Array.from(f.types).flatMap((t, i) => (t === 1 ? [i] : []));
+  const ia = positions(a), ib = positions(b);
+  assert.equal(ib.length, ia.length);
+  for (const k of ['times', 'lat', 'lon', 'alt', 'heading', 'groundFlags']) {
+    ia.forEach((v, n) => assert.ok(Math.abs(a[k][v] - b[k][ib[n]]) < 1e-4, k));
   }
+  assert.deepEqual(again.tracks[0].events, first.tracks[0].events);
 });

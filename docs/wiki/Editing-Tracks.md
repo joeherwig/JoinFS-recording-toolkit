@@ -82,7 +82,7 @@ open-meteo.com, is on the page [Ground Height](Ground-Height).
 ### Edit aircraft type, callsign, nickname, altitude
 
 Opens a small form for one track to correct what the importers or the recorder got wrong: the **aircraft type** (ICAO
-designator, 2-4 letters or digits, e.g. `C172`), the **callsign / tail number** (up to 16 characters; the `.jfs` format has
+designator, 2-4 letters or digits, e.g. `C172`), the **callsign / tail number** (up to 16 characters; the recording has
 one field for both, JoinFS shows it as the registration), the **pilot nickname** (up to 32 characters) and the **starting
 altitude**. The altitude moves the whole track up or down so that its first position lies at the value you enter (feet or
 metres; the field shows the current value). **Fetch ground altitude at position** looks up the terrain height at the track's first

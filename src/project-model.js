@@ -1,6 +1,6 @@
 // Project/Track data model and editing operations (PLAN.md Step 2).
 // A Project is just `{ tracks: Track[] }` - no persisted project format; re-opening an exported
-// .jfs file IS the resume-editing workflow (see REQUIREMENTS.md).
+// .jfs2 file IS the resume-editing workflow (see REQUIREMENTS.md).
 
 import { formats } from './formats/index.js';
 import { clipTrack } from './track-clip.js';
@@ -19,10 +19,10 @@ export function removeTrack(project, trackId) {
 
 /**
  * Builds the export: effective times (frame.time + track.timeOffsetS), plugin transforms, then rebase to start at 0;
- * encodes the merged file with the chosen format (default: legacy .jfs, `{ buildVariant }` as option). Rebase happens only here, at
- * export time - not continuously during editing (PLAN.md Step 2).
+ * encodes the merged file with the chosen format (default: .jfs2). Rebase happens only here, at export time - not
+ * continuously during editing (PLAN.md Step 2). Resolves to the file's bytes.
  */
-export function exportProject(project, { formatId = 'jfs-legacy', transform, ...options } = {}) {
+export async function exportProject(project, { formatId = 'jfs2', transform, ...options } = {}) {
   if (project.tracks.length === 0) throw new Error('Project has no tracks to export.');
 
   // 1. effective (offset-applied) copies, 2. plugin transforms (e.g. trim) on those copies, never on the live
@@ -52,5 +52,5 @@ export function exportProject(project, { formatId = 'jfs-legacy', transform, ...
   const rebase = -minT;
   if (rebase) for (const track of tracks) for (let i = 0; i < track.frames.times.length; i++) track.frames.times[i] += rebase;
 
-  return formats.encode(formatId, tracks, options);
+  return formats.encode(formatId, tracks, { rebaseS: rebase, ...options });
 }

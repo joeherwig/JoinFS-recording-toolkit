@@ -1,9 +1,8 @@
 // Converter modal: embeds a real converter web component (the GPX one vendored verbatim in src/vendor/, or another one
 // a plugin brings along, such as the IGC converter) instead of reimplementing conversion here, so ground clamping,
 // derived attitude and derived gear/flaps/lights come from one tested engine. The user reviews the component's own form
-// and clicks its Convert button; we listen for the 'converted' event and hand the resulting .jfs Blob back to the caller,
-// who decodes it like any other .jfs import. Embedded here, the converters are told the target format (`build`), so
-// the FS2024-vs-other question is not asked: the toolkit's own build selector decides when saving.
+// and clicks its Convert button; we listen for the 'converted' event and hand the resulting .jfs2 Blob back to the
+// caller, who decodes it like any other .jfs2 import.
 
 import { t, getLocale } from '../i18n.js';
 
@@ -47,7 +46,7 @@ export async function openConverterModal(file, opts = {}) {
   const tag = opts.tag || 'joinfs-gpx-to-jfs';
   await loadScript(GPX_SRC);
   if (opts.script) await loadScript(opts.script);
-  const attrs = { 'no-url-params': '', lang: getLocale(), build: 'fs2024', ...(opts.attributes || {}) };
+  const attrs = { 'no-url-params': '', lang: getLocale(), ...(opts.attributes || {}) };
   const attrText = Object.entries(attrs).map(([k, v]) => (v === '' ? k : `${k}="${String(v).replace(/"/g, '&quot;')}"`)).join(' ');
   const title = opts.title || t('modal.gpxTitle');
 

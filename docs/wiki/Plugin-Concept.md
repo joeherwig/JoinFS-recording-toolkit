@@ -9,9 +9,9 @@ they are missing or broken, so the core still opens, plays and saves with **all 
 
 ```
  formats (modules)                       core                           plugins
- jfs-legacy  --decode-->                                                pin
+ jfs2, jfs-legacy --decode-->                                           pin
  gpx (converter dialog) -->  one neutral model  -->  map                trim
- jfs-legacy  <--encode--     history, Host API       timeline           (more to come)
+ jfs2        <--encode--     history, Host API       timeline           (more to come)
                              shortcuts, import/save
  save pipeline:  offsets -> cut before 00:00 -> plugin transforms -> rebase -> format.encode
 ```
@@ -38,7 +38,7 @@ they are missing or broken, so the core still opens, plays and saves with **all 
   throws inside a callback is switched off with a warning in the browser console (and a message for the user);
   everything it registered is removed again; the other plugins and the core are unaffected.
 - **Plugin data stays with the track** in `track.ext.<something>` (for example `track.ext.pin`, `track.ext.trim`). It
-  is kept while the plugin is off, but is not written into the `.jfs` file.
+  is kept while the plugin is off, but is not written into the recording.
 - **Strings are translated:** each plugin has its own `locales/en.json` and `locales/de.json`.
 - **Responsive and accessible:** touch targets of at least 44 px, every drag has a button or keyboard alternative.
 
@@ -117,5 +117,4 @@ Planned, not built yet:
 - **analytics:** flight phases, block and air time, climb/cruise/descent, and an optional AI summary (opt-in, bring
   your own key, off by default),
 - **Plugins dialog** to switch plugins on and off and **add a plugin by URL**,
-- a **map layer** hook (so a plugin can mark things on the map),
-- the **JFS2** recording format as a format module once JoinFS ships a recorder for it.
+- a **map layer** hook (so a plugin can mark things on the map).

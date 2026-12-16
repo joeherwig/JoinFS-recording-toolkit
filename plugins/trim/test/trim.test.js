@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { loadPlugin, makeTrack } from '../../../test/helpers/fake-host.js';
 import { clipTrack as trimTrack, parseVariableFrame, buildVariableFrame } from '../../../src/track-clip.js';
 import { exportProject } from '../../../src/project-model.js';
-import { decodeJfsFile } from '../../../src/jfs-codec.js';
+import { decodeJfs2File } from '../../../src/jfs2-codec.js';
 
 const INT = 11, FLOAT = 12;
 
@@ -122,8 +122,8 @@ test('trim export: cut parts are gone, the file starts at 0 and decodes, other t
   bar.spec.onChange({ start: 5, end: 8 });
   bar.spec.onButton('apply');
 
-  const bytes = exportProject({ tracks: [a, b] }, { buildVariant: 'other', transform: (tracks) => h.host.applyExportTransforms(tracks) });
-  const out = decodeJfsFile(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
+  const bytes = await exportProject({ tracks: [a, b] }, { transform: (tracks) => h.host.applyExportTransforms(tracks) });
+  const out = await decodeJfs2File(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
   const ta = out.tracks.find((t) => t.callsign === 'A');
   const tb = out.tracks.find((t) => t.callsign === 'B');
   assert.equal(tb.frames.times.length, 5);

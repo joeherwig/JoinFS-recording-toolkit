@@ -1,7 +1,8 @@
 // Builders for the golden .jfs fixtures in test/fixtures/ (regenerate them with `node tools/make-fixtures.js`).
 // The committed bytes pin the two legacy layouts and both tail families; test/fixtures.test.js fails if the encoder
 // drifts from them. This module has no side effects: node --test runs every file under test/ as a test file.
-import { encodeJfsFile, LAYOUT } from '../../src/jfs-codec.js';
+import { LAYOUT } from '../../src/jfs-codec.js';
+import { encodeJfsFile } from './legacy-jfs.js';
 import { buildSyntheticTrack } from './jfs-samples.js';
 
 export const FIXTURES = {
